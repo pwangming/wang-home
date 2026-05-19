@@ -173,6 +173,7 @@
 3. **DNS 切换缓存**：若 Railway 配过自定义域名，DNS TTL 期内可能解析到旧后端。建议 Phase A 前先把 Railway 自定义域名 TTL 降到 60s。
 4. **Phase 1 monorepo 迁移撞车**：Phase 1 恢复时，root directory 从 `server/` 改成 `apps/api/`，需在 Zeabur dashboard 同步改。已在 phase-1 plan §前置阻塞 "恢复时必须重审" 列出。
 5. **Railway `SESSION_SECRET` 重复条目**：Phase A 截图显示 Railway Variables 面板 `SESSION_SECRET` 出现两行，用户验证两个值一致（推测为 Railway UI 历史录入 artifact）。Phase B4 录入 Zeabur 时只写一次 `SESSION_SECRET`，使用 Railway 当前生效值。若 Phase D1 切流后出现登录态异常，怀疑此值有歧义，需回 Railway Raw Editor 二次核对。
+6. **Zeabur cold start 首请求超时**（C1 验证时发现）：容器在低流量 idle 期可能 scale-to-zero 或进入 cold 状态，第一次请求超过 10s 超时；第二次 ~2.7s 正常。Developer Plan 是否常驻、idle 阈值多少、能否关闭 scale-to-zero 等待用户后续在 Zeabur dashboard 核实。**对 Phase D 影响**：D1.4 preview E2E 第一次请求要允许重试；D2.3 prod 手测前先 curl warmup 一次。**长期方案**：独立 plan 加 health-check ping 或 Cron warmup，本 plan 不解决。
 
 ---
 
@@ -186,9 +187,10 @@
 | 2 | `claude/docs-zeabur-plan-fix-env` | §B4 env 变量名修订（Phase A2 触发） | `docs` | ✅ [#105](https://github.com/pwangming/wang-home/pull/105) 已合 |
 | 3 | `claude/infra-emergency-zeabur-nvmrc` | 新增 `.nvmrc=20`（Phase A3 衍生，软冻结紧急例外） | `infra/emergency` | ✅ [#106](https://github.com/pwangming/wang-home/pull/106) 已合 |
 | 4 | `claude/docs-zeabur-phase-a-log` | Phase A §执行记录填表 + 决策日志补 Tokyo + 未覆盖风险补 SESSION_SECRET 重复条目 | `docs` | ✅ [#107](https://github.com/pwangming/wang-home/pull/107) 已合 |
-| 5（本 PR） | `claude/docs-zeabur-phase-b-log` | Phase B §执行记录填表 B1-B7 + 决策日志补"跳过 B7 自定义域名" | `docs` | 进行中 |
-| 6 | `claude/infra-emergency-zeabur-switch` | 只改 `client/vercel.json` rewrite（Phase D1.1） | `infra/emergency` | 待开 |
-| 7 | `claude/docs-zeabur-migration-cleanup` | Phase E 文档清理（迁移稳定后） | `docs` | 待开 |
+| 5 | `claude/docs-zeabur-phase-b-log` | Phase B §执行记录填表 B1-B7 + 决策日志补"跳过 B7 自定义域名" | `docs` | ✅ [#108](https://github.com/pwangming/wang-home/pull/108) 已合 |
+| 6（本 PR） | `claude/docs-zeabur-phase-c-log` | Phase C §执行记录 C1 填表 + C2/C3/C4 标跳过 + 未覆盖风险补 cold start + 决策日志补"跳过 C2/C3/C4" | `docs` | 进行中 |
+| 7 | `claude/infra-emergency-zeabur-switch` | 只改 `client/vercel.json` rewrite（Phase D1.1） | `infra/emergency` | 待开 |
+| 8 | `claude/docs-zeabur-migration-cleanup` | Phase E 文档清理（迁移稳定后） | `docs` | 待开 |
 
 ---
 
@@ -210,10 +212,10 @@
 | B5 首次部署 | 2026-05-19 | Zeabur | B3 创建 Service 自动触发；Nixpacks 检测 `server/package.json` 成功，`npm start` = `node src/index.js` 启动监听 |
 | B6 健康检查 | 2026-05-19 | Claude Code | `curl https://wang-home-api.zeabur.app/api/health` → HTTP/2 200 `{"status":"ok"}`；HSTS / X-Frame-Options / X-Content-Type-Options 安全头齐 |
 | B7 自定义域名绑定 | 2026-05-19 | — | **跳过 / 延后**（见 §决策日志 2026-05-19 行）；D1.1 vercel.json rewrite 直接使用 `wang-home-api.zeabur.app` |
-| C1 本地 proxy 验证 | | | |
-| C2 E2E | | | |
-| C3 Supabase 延迟基线 | | | |
-| C4 日志面板检查 | | | |
+| C1 本地 proxy 验证 | 2026-05-19 | Claude Code | **改走 curl 套件**（非 plan 字面"改 vite.config.js"路径，理由：本地 dev HTTP + Zeabur prod `cookie.secure=true` 浏览器拒存，价值低；详见 §决策日志 2026-05-19 第 2 行）。curl 验证结果全部通过：CORS allow（Vercel prod origin 回 `Access-Control-Allow-Origin` + `allow-credentials: true`）/ CORS deny（恶意 origin 不回 ACAO 头）/ GET `/api/leaderboard` 200 真实数据（验证 Supabase 数据库通路）/ POST `/api/auth/login` 用恶意 Origin → 403 `CSRF validation failed: origin not allowed`（验证 CSRF 中间件）/ 用 Vercel Origin + 错凭证 → 401 `Invalid login credentials`（验证 Supabase Auth 通路）。**留 D1.4 验证**：浏览器 HTTPS 场景下的 cookie 持久化 / 完整登录-游戏-提交分数流程 / 刷新页面登录态。**新发现风险**：cold start（见 §未覆盖风险 #6） |
+| C2 E2E | 2026-05-19 | — | **跳过 / 留 D1.4**（见 §决策日志 2026-05-19 第 2 行）。本地 Playwright 默认 BASE_URL `http://localhost:5173`，跑的是本地 dev server，不会真打 Zeabur；改 BASE_URL 又踩 HTTPS dev 配置。D1.4 在 Vercel preview HTTPS 上跑 E2E 等价且更稳 |
+| C3 Supabase 延迟基线 | 2026-05-19 | — | **跳过 / 留 D1.4**（见 §决策日志 2026-05-19 第 2 行）。冷启动后 leaderboard 2.7s、Vercel preview DevTools Network TTFB 留 D1.4 测，更接近用户真实路径 |
+| C4 日志面板检查 | 2026-05-19 | — | **跳过 / 留 D1.4**。curl 套件期间未主动拉 Zeabur Service Logs；从"超时请求 /api/health 仍 200 + 第二次 2.7s 秒回"的行为推断 cold start 来源于 Zeabur 边缘层 idle/scale（非容器内挂），无 stack trace 价值。D1.4 preview E2E 期间若有异常再开 logs 排查 |
 | D1.1 vercel.json 改动 | | | |
 | D1.2 PR 创建 | | | |
 | D1.3 合 develop | | | |
@@ -239,3 +241,4 @@
 | 2026-05-18 | A1 Zeabur region 选 Tokyo | 用户 | Supabase 项目位于 Tokyo，部署同区域消除 backend↔Supabase 跨区 RTT |
 | 2026-05-18 | 补 `.nvmrc=20` 走 Phase 1 软冻结紧急例外 | Claude 建议 + 用户确认 | A3 信息收集发现 Node 版本无锁；Zeabur Nixpacks 默认拉最新 LTS（可能 22）会跟 CI Node 20 漂移 |
 | 2026-05-19 | 跳过 B7 自定义域名绑定，D1.1 vercel.json rewrite 直接使用 `wang-home-api.zeabur.app` | 用户决策 + Claude Code 建议 | 业务连续性优先，先把流程跑通；回滚靠 plan §回滚预案现有的 `vercel.json` revert 路径（3-5 分钟）即够；将来真要换平台/根域名时再补 B7 |
+| 2026-05-19 | C1 改走 curl 套件、C2/C3/C4 跳过并入 D1.4 | 用户决策 + Claude Code 建议 | plan §C1 字面是"本地改 vite.config.js dev proxy"，但本地 dev `http://localhost:5173` + Zeabur prod `cookie.secure=true` → 浏览器拒存 Secure cookie，会出现假性登录失败；配 vite HTTPS dev 又无 D1.4 验证之外的增量价值。curl 已覆盖 backend 链路（CORS/CSRF/Supabase 数据/Supabase Auth）；浏览器 cookie 行为留 D1.4 在 Vercel preview HTTPS 上验证更接近真实路径 |
