@@ -185,9 +185,10 @@
 | 1 | `claude/docs-zeabur-migration-prep` | 本 plan + phase-1 plan 暂停块 + AGENTS.md 例外条目 | `docs` | ✅ [#104](https://github.com/pwangming/wang-home/pull/104) 已合 |
 | 2 | `claude/docs-zeabur-plan-fix-env` | §B4 env 变量名修订（Phase A2 触发） | `docs` | ✅ [#105](https://github.com/pwangming/wang-home/pull/105) 已合 |
 | 3 | `claude/infra-emergency-zeabur-nvmrc` | 新增 `.nvmrc=20`（Phase A3 衍生，软冻结紧急例外） | `infra/emergency` | ✅ [#106](https://github.com/pwangming/wang-home/pull/106) 已合 |
-| 4（本 PR） | `claude/docs-zeabur-phase-a-log` | Phase A §执行记录填表 + 决策日志补 Tokyo + 未覆盖风险补 SESSION_SECRET 重复条目 | `docs` | 进行中 |
-| 5 | `claude/infra-emergency-zeabur-switch` | 只改 `client/vercel.json` rewrite（Phase D1.1） | `infra/emergency` | 待开 |
-| 6 | `claude/docs-zeabur-migration-cleanup` | Phase E 文档清理（迁移稳定后） | `docs` | 待开 |
+| 4 | `claude/docs-zeabur-phase-a-log` | Phase A §执行记录填表 + 决策日志补 Tokyo + 未覆盖风险补 SESSION_SECRET 重复条目 | `docs` | ✅ [#107](https://github.com/pwangming/wang-home/pull/107) 已合 |
+| 5（本 PR） | `claude/docs-zeabur-phase-b-log` | Phase B §执行记录填表 B1-B7 + 决策日志补"跳过 B7 自定义域名" | `docs` | 进行中 |
+| 6 | `claude/infra-emergency-zeabur-switch` | 只改 `client/vercel.json` rewrite（Phase D1.1） | `infra/emergency` | 待开 |
+| 7 | `claude/docs-zeabur-migration-cleanup` | Phase E 文档清理（迁移稳定后） | `docs` | 待开 |
 
 ---
 
@@ -202,13 +203,13 @@
 | A3 Node 版本确认 | 2026-05-18 | Claude Code | 仓库原无 `.nvmrc` / `engines.node`，CI 用 Node 20。补丁 [PR #106](https://github.com/pwangming/wang-home/pull/106) 锁定 Node 20，本地 / CI / Zeabur 三方对齐 |
 | A4 启动命令确认 | 2026-05-18 | Claude Code | `node src/index.js`（ESM，`server/package.json#scripts.start`），Zeabur Nixpacks 默认检测即可，Root Directory 设 `server/` |
 | A5 Railway 配置备份 | 2026-05-18 | 用户 | 截图本地保存（`Railway环境变量.png`）；7 条变量去重后 6 项与 A2 吻合；发现 `SESSION_SECRET` 在 Railway 显示两次但用户确认值一致（见 §未覆盖风险 #5） |
-| B1 Zeabur Project 创建 | | | |
-| B2 关联 GitHub | | | |
-| B3 Service 创建 | | | |
-| B4 env 录入 | | | |
-| B5 首次部署 | | | |
-| B6 健康检查 | | | |
-| B7 自定义域名绑定 | | | |
+| B1 Zeabur Project 创建 | 2026-05-19 | 用户 | Tokyo region 创建 project（沿用 A1 决策） |
+| B2 关联 GitHub | 2026-05-19 | 用户 | 关联 `pwangming/wang-home` via Zeabur GitHub App |
+| B3 Service 创建 | 2026-05-19 | 用户 | Type=Git / Branch=`develop` / Root Directory=`server/`；初次误走 Zeabur "Arbitrary Git URL" 入口报 `gitURL is required for arbitrary git service`，改走 GitHub App 入口后成功 |
+| B4 env 录入 | 2026-05-19 | 用户 | 录入 `SESSION_SECRET` / `SUPABASE_URL` / `SUPABASE_ANON_KEY` / `ALLOWED_ORIGINS` / `NODE_ENV=production`；首次录后发现需要二次修订，重录后 **Restart** 容器生效；`ALLOWED_ORIGINS` 内容完整性留 C1 实际登录流程验证 |
+| B5 首次部署 | 2026-05-19 | Zeabur | B3 创建 Service 自动触发；Nixpacks 检测 `server/package.json` 成功，`npm start` = `node src/index.js` 启动监听 |
+| B6 健康检查 | 2026-05-19 | Claude Code | `curl https://wang-home-api.zeabur.app/api/health` → HTTP/2 200 `{"status":"ok"}`；HSTS / X-Frame-Options / X-Content-Type-Options 安全头齐 |
+| B7 自定义域名绑定 | 2026-05-19 | — | **跳过 / 延后**（见 §决策日志 2026-05-19 行）；D1.1 vercel.json rewrite 直接使用 `wang-home-api.zeabur.app` |
 | C1 本地 proxy 验证 | | | |
 | C2 E2E | | | |
 | C3 Supabase 延迟基线 | | | |
@@ -237,3 +238,4 @@
 | 2026-05-18 | 保持 Zeabur 跟 develop（不切到 main） | Claude 建议、待用户确认 | 与 Railway 现状一致，减少切换变量 |
 | 2026-05-18 | A1 Zeabur region 选 Tokyo | 用户 | Supabase 项目位于 Tokyo，部署同区域消除 backend↔Supabase 跨区 RTT |
 | 2026-05-18 | 补 `.nvmrc=20` 走 Phase 1 软冻结紧急例外 | Claude 建议 + 用户确认 | A3 信息收集发现 Node 版本无锁；Zeabur Nixpacks 默认拉最新 LTS（可能 22）会跟 CI Node 20 漂移 |
+| 2026-05-19 | 跳过 B7 自定义域名绑定，D1.1 vercel.json rewrite 直接使用 `wang-home-api.zeabur.app` | 用户决策 + Claude Code 建议 | 业务连续性优先，先把流程跑通；回滚靠 plan §回滚预案现有的 `vercel.json` revert 路径（3-5 分钟）即够；将来真要换平台/根域名时再补 B7 |
