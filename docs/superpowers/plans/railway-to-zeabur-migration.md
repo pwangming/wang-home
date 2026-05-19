@@ -177,6 +177,26 @@
 
 ---
 
+## 🔭 后续衔接计划（本 plan 完成后）
+
+> 本 plan 仅做"业务连续性优先"的平台切换，以下事项**明确不在本 plan 范围**，由后续独立 plan 推进。在此登记是为了**留路标**：D2 切流稳定后不要忘记继续推进对齐 / 持久化 / 冷启动等收尾工作。
+
+| # | 事项 | 关联 plan | 启动条件 | 备注 |
+|---|---|---|---|---|
+| 1 | **前后端分支对齐**：`develop` 跟 staging Zeabur Service / `main` 跟 prod Zeabur Service + Wait for CI 门控 | [`ci-deploy-gating-and-branch-alignment.md`](./ci-deploy-gating-and-branch-alignment.md) | 本 plan **E9 完成**（把该 plan 里的 Railway dashboard 步骤替换为 Zeabur dashboard 步骤）+ **D2 切流稳定 ≥7 天** | Zeabur 端实现首选"同 Project 两个 Service"（`api-prod` 跟 main / `api-staging` 跟 develop），各一套 env vars 与 URL；Developer Plan 含 $5 额度，两 Service 共用，预期不超额 |
+| 2 | **Session 持久化**（koa-session MemoryStore → Supabase / Redis） | 待开独立 plan | 本 plan E 阶段完成；优先级取决于 Zeabur redeploy/restart 触发的"全体踢出登录"事件频率 | 见 §未覆盖风险 #1 |
+| 3 | **Rate limiter 持久化** | 待开独立 plan | 同上；单实例下不紧急 | 见 §未覆盖风险 #2 |
+| 4 | **Cold start 缓解**（health ping / Cron warmup） | 待开独立 plan | 取决于 D1.5 / D2.3 观察期是否出现用户感知延迟 | 见 §未覆盖风险 #6 |
+| 5 | **Phase 1 monorepo 迁移恢复** | [`phase-1-monorepo-migration.md`](./phase-1-monorepo-migration.md) | 本 plan **E8 完成**（解除阻塞）+ Zeabur 稳定 ≥7 天 | 恢复时需 Zeabur dashboard 改 Root Directory `server/` → `apps/api/`（见 §未覆盖风险 #4） |
+
+**为什么把这些事拆出来做、不在本 plan 一并解决**：
+
+- 本 plan 触发原因是 Railway 即将断服（业务连续性），核心目标是**最小变更下让后端在新平台跑起来**
+- 一次只动一个变量（plan §决策日志 2026-05-18 第 2 行）：平台切换 / 分支对齐 / 持久化 / 容量调优是四件独立的工程改造，混在一起出问题难定位、回滚边界不清
+- 现阶段单 Service 跟 `develop` 与切换前 Railway 现状一致，**没有功能性退步**；后续衔接是"从持平到更好"的工程化改进
+
+---
+
 ## 📦 PR 拆分
 
 > 实际推进中产生了若干计划外的小 PR（Phase A 信息收集驱动），整体仍维持"一次 PR 一件事"。
@@ -190,8 +210,9 @@
 | 5 | `claude/docs-zeabur-phase-b-log` | Phase B §执行记录填表 B1-B7 + 决策日志补"跳过 B7 自定义域名" | `docs` | ✅ [#108](https://github.com/pwangming/wang-home/pull/108) 已合 |
 | 6 | `claude/docs-zeabur-phase-c-log` | Phase C §执行记录 C1 填表 + C2/C3/C4 标跳过 + 未覆盖风险补 cold start + 决策日志补"跳过 C2/C3/C4" | `docs` | ✅ [#109](https://github.com/pwangming/wang-home/pull/109) 已合 |
 | 7 | `claude/infra-emergency-zeabur-switch` | 只改 `client/vercel.json` rewrite（Phase D1.1） | `infra/emergency` | ✅ [#110](https://github.com/pwangming/wang-home/pull/110) 已合 |
-| 8（本 PR） | `claude/docs-zeabur-phase-d1-log` | Phase D1 §执行记录填表 D1.1-D1.5 + 启动 24h 观察期 | `docs` | 进行中 |
-| 9 | `claude/docs-zeabur-migration-cleanup` | Phase E 文档清理（迁移稳定后） | `docs` | 待开 |
+| 8 | `claude/docs-zeabur-phase-d1-log` | Phase D1 §执行记录填表 D1.1-D1.5 + 启动 24h 观察期 | `docs` | ✅ [#111](https://github.com/pwangming/wang-home/pull/111) 已合 |
+| 9（本 PR） | `claude/docs-zeabur-followup-branch-alignment` | 新增 §🔭 后续衔接计划（分支对齐 / session 持久化 / rate limiter / cold start / Phase 1 恢复 5 条路标） | `docs` | 进行中 |
+| 10 | `claude/docs-zeabur-migration-cleanup` | Phase E 文档清理（迁移稳定后） | `docs` | 待开 |
 
 ---
 
