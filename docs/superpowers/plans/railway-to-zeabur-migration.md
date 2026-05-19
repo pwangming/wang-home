@@ -188,9 +188,10 @@
 | 3 | `claude/infra-emergency-zeabur-nvmrc` | 新增 `.nvmrc=20`（Phase A3 衍生，软冻结紧急例外） | `infra/emergency` | ✅ [#106](https://github.com/pwangming/wang-home/pull/106) 已合 |
 | 4 | `claude/docs-zeabur-phase-a-log` | Phase A §执行记录填表 + 决策日志补 Tokyo + 未覆盖风险补 SESSION_SECRET 重复条目 | `docs` | ✅ [#107](https://github.com/pwangming/wang-home/pull/107) 已合 |
 | 5 | `claude/docs-zeabur-phase-b-log` | Phase B §执行记录填表 B1-B7 + 决策日志补"跳过 B7 自定义域名" | `docs` | ✅ [#108](https://github.com/pwangming/wang-home/pull/108) 已合 |
-| 6（本 PR） | `claude/docs-zeabur-phase-c-log` | Phase C §执行记录 C1 填表 + C2/C3/C4 标跳过 + 未覆盖风险补 cold start + 决策日志补"跳过 C2/C3/C4" | `docs` | 进行中 |
-| 7 | `claude/infra-emergency-zeabur-switch` | 只改 `client/vercel.json` rewrite（Phase D1.1） | `infra/emergency` | 待开 |
-| 8 | `claude/docs-zeabur-migration-cleanup` | Phase E 文档清理（迁移稳定后） | `docs` | 待开 |
+| 6 | `claude/docs-zeabur-phase-c-log` | Phase C §执行记录 C1 填表 + C2/C3/C4 标跳过 + 未覆盖风险补 cold start + 决策日志补"跳过 C2/C3/C4" | `docs` | ✅ [#109](https://github.com/pwangming/wang-home/pull/109) 已合 |
+| 7 | `claude/infra-emergency-zeabur-switch` | 只改 `client/vercel.json` rewrite（Phase D1.1） | `infra/emergency` | ✅ [#110](https://github.com/pwangming/wang-home/pull/110) 已合 |
+| 8（本 PR） | `claude/docs-zeabur-phase-d1-log` | Phase D1 §执行记录填表 D1.1-D1.5 + 启动 24h 观察期 | `docs` | 进行中 |
+| 9 | `claude/docs-zeabur-migration-cleanup` | Phase E 文档清理（迁移稳定后） | `docs` | 待开 |
 
 ---
 
@@ -216,11 +217,11 @@
 | C2 E2E | 2026-05-19 | — | **跳过 / 留 D1.4**（见 §决策日志 2026-05-19 第 2 行）。本地 Playwright 默认 BASE_URL `http://localhost:5173`，跑的是本地 dev server，不会真打 Zeabur；改 BASE_URL 又踩 HTTPS dev 配置。D1.4 在 Vercel preview HTTPS 上跑 E2E 等价且更稳 |
 | C3 Supabase 延迟基线 | 2026-05-19 | — | **跳过 / 留 D1.4**（见 §决策日志 2026-05-19 第 2 行）。冷启动后 leaderboard 2.7s、Vercel preview DevTools Network TTFB 留 D1.4 测，更接近用户真实路径 |
 | C4 日志面板检查 | 2026-05-19 | — | **跳过 / 留 D1.4**。curl 套件期间未主动拉 Zeabur Service Logs；从"超时请求 /api/health 仍 200 + 第二次 2.7s 秒回"的行为推断 cold start 来源于 Zeabur 边缘层 idle/scale（非容器内挂），无 stack trace 价值。D1.4 preview E2E 期间若有异常再开 logs 排查 |
-| D1.1 vercel.json 改动 | | | |
-| D1.2 PR 创建 | | | |
-| D1.3 合 develop | | | |
-| D1.4 preview E2E | | | |
-| D1.5 24h 观察 | | | |
+| D1.1 vercel.json 改动 | 2026-05-19 | Claude Code | `client/vercel.json` rewrite destination 单字符串替换：`https://kinetic-arcade-server-production.up.railway.app/api/:path*` → `https://wang-home-api.zeabur.app/api/:path*`（commit `e1d6176`） |
+| D1.2 PR 创建 | 2026-05-19 | Claude Code | [PR #110](https://github.com/pwangming/wang-home/pull/110) 开 base=`develop`，label `infra/emergency`，auto-merge squash + delete-branch；push 过程中遇本地 fake-ip 代理 + HTTP/2 多次 TCP timeout 134s，用 `git -c http.version=HTTP/1.1 -c http.postBuffer=524288000 push` workaround 成功 |
+| D1.3 合 develop | 2026-05-19 11:42 | GitHub auto-merge | CI 全过 → auto-merge squash 触发；merge commit `54d6c80f`；Vercel preview 自动部署成功（branch alias `https://client-git-develop-wangwang4467-1105s-projects.vercel.app/`，单 commit deploy URL `https://client-r4xhgya5d-wangwang4467-1105s-projects.vercel.app`）。⚠️ preview 启用 Vercel Deployment Protection（SSO），访问需 Vercel 账号 |
+| D1.4 preview E2E | 2026-05-19 | 用户 | 浏览器在 Vercel preview branch alias 完成 E2E 验证（登录 + cookie 行为 + 完整游戏流 + 提交分数 + 排行榜更新 + 刷新登录态保持），未发现异常 |
+| D1.5 24h 观察 | 2026-05-19 启动 | 用户 | 24h 观察期已启动；到期前**不开 D2 main PR**；观察窗口：Zeabur Service Logs 异常 / Vercel preview 异常 / 用户上报登录态异常。发现问题按 §回滚预案 Phase D1 行执行（revert vercel.json commit + push，3-5 分钟生效） |
 | D2.1 develop → main PR | | | |
 | D2.2 Vercel prod deploy | | | |
 | D2.3 prod 手测 | | | |
