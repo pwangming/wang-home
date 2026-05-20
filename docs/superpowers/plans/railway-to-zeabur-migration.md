@@ -211,8 +211,12 @@
 | 6 | `claude/docs-zeabur-phase-c-log` | Phase C §执行记录 C1 填表 + C2/C3/C4 标跳过 + 未覆盖风险补 cold start + 决策日志补"跳过 C2/C3/C4" | `docs` | ✅ [#109](https://github.com/pwangming/wang-home/pull/109) 已合 |
 | 7 | `claude/infra-emergency-zeabur-switch` | 只改 `client/vercel.json` rewrite（Phase D1.1） | `infra/emergency` | ✅ [#110](https://github.com/pwangming/wang-home/pull/110) 已合 |
 | 8 | `claude/docs-zeabur-phase-d1-log` | Phase D1 §执行记录填表 D1.1-D1.5 + 启动 24h 观察期 | `docs` | ✅ [#111](https://github.com/pwangming/wang-home/pull/111) 已合 |
-| 9（本 PR） | `claude/docs-zeabur-followup-branch-alignment` | 新增 §🔭 后续衔接计划（分支对齐 / session 持久化 / rate limiter / cold start / Phase 1 恢复 5 条路标） | `docs` | 进行中 |
-| 10 | `claude/docs-zeabur-migration-cleanup` | Phase E 文档清理（迁移稳定后） | `docs` | 待开 |
+| 9 | `claude/docs-zeabur-followup-branch-alignment` | 新增 §🔭 后续衔接计划（分支对齐 / session 持久化 / rate limiter / cold start / Phase 1 恢复 5 条路标） | `docs` | ✅ [#112](https://github.com/pwangming/wang-home/pull/112) 已合 |
+| 10 | `develop`（D2.1 弃用） | 标准 release develop → main，撞 squash-only ruleset + CI 不触发 | `release` | ❌ [#113](https://github.com/pwangming/wang-home/pull/113) 已关闭（被 #115 替代） |
+| 11 | `claude/release-zeabur-sync-main-into-develop` | D2.1 中间尝试：merge main into develop 解 #113 冲突。squash 摔掉拓扑，未解决问题 | `chore` | ⚠️ [#114](https://github.com/pwangming/wang-home/pull/114) 已合（无实际效果，留作历史记录） |
+| 12 | `claude/release-prep-zeabur` | D2.1 最终路径：从 main 切分支 merge develop，等价 release | `release` | ✅ [#115](https://github.com/pwangming/wang-home/pull/115) 已合 main，commit `b78f0a9` |
+| 13（本 PR） | `claude/docs-zeabur-phase-d2-log` | Phase D2 §执行记录填表 D2.1-D2.4（D2.5 待 origin list 确认）+ §决策日志补 2026-05-20 两行 + §PR 拆分表更新 | `docs` | 进行中 |
+| 14 | `claude/docs-zeabur-migration-cleanup` | Phase E 文档清理（迁移稳定后） | `docs` | 待开 |
 
 ---
 
@@ -243,11 +247,11 @@
 | D1.3 合 develop | 2026-05-19 11:42 | GitHub auto-merge | CI 全过 → auto-merge squash 触发；merge commit `54d6c80f`；Vercel preview 自动部署成功（branch alias `https://client-git-develop-wangwang4467-1105s-projects.vercel.app/`，单 commit deploy URL `https://client-r4xhgya5d-wangwang4467-1105s-projects.vercel.app`）。⚠️ preview 启用 Vercel Deployment Protection（SSO），访问需 Vercel 账号 |
 | D1.4 preview E2E | 2026-05-19 | 用户 | 浏览器在 Vercel preview branch alias 完成 E2E 验证（登录 + cookie 行为 + 完整游戏流 + 提交分数 + 排行榜更新 + 刷新登录态保持），未发现异常 |
 | D1.5 24h 观察 | 2026-05-19 启动 | 用户 | 24h 观察期已启动；到期前**不开 D2 main PR**；观察窗口：Zeabur Service Logs 异常 / Vercel preview 异常 / 用户上报登录态异常。发现问题按 §回滚预案 Phase D1 行执行（revert vercel.json commit + push，3-5 分钟生效） |
-| D2.1 develop → main PR | | | |
-| D2.2 Vercel prod deploy | | | |
-| D2.3 prod 手测 | | | |
-| D2.4 Railway 保留状态 | | | |
-| D2.5 ALLOWED_ORIGINS 清理 | | | |
+| D2.1 develop → main PR | 2026-05-20 | Claude Code + 用户 | 标准路径 [PR #113](https://github.com/pwangming/wang-home/pull/113)（base=main / head=develop）撞 develop ruleset 强制 squash-only + GITHUB_TOKEN squash 产物不触发 push event CI，10 文件冲突无法解。中间尝试 [PR #114](https://github.com/pwangming/wang-home/pull/114)（merge main into develop）被 squash 摔掉多 parent 拓扑仍 CONFLICTING。最终走**等价反向路径**：从 main 切 `claude/release-prep-zeabur` + `git merge origin/develop` 解冲突取 develop 版本 → [PR #115](https://github.com/pwangming/wang-home/pull/115) base=main → 用户手动 squash merge `b78f0a9`。`git diff origin/develop main` 工作树为空（等价）。详见 §决策日志 2026-05-20 |
+| D2.2 Vercel prod deploy | 2026-05-20 14:18 | Vercel auto | PR #115 合 main 后自动触发；deployment `dpl_8U9tcrZVQwfihgedJuTKXMeT3Vkr` Ready 16s 部署；URL `https://client-mjtjt5hf1-wangwang4467-1105s-projects.vercel.app`（带 SSO 保护）；生产 alias `https://client-inky-two.vercel.app`（公开访问） |
+| D2.3 prod 手测 | 2026-05-20 | Claude Code + 用户 | **后端联通验证（Claude Code curl）**：(a) 直接打 Zeabur `wang-home-api.zeabur.app/api/health` cold start 首次 30s 超时、warmup 后 1.66s HTTP 200；(b) 经 Vercel prod alias `client-inky-two.vercel.app/api/health` 走 `/api/*` rewrite → Zeabur 3.5s HTTP 200 `{"status":"ok"}`。**Cold start idle 窗口很短**（warmup 完成后 30s 不到容器又 idle），与 §未覆盖风险 #6 一致，未恶化为生产阻塞。**浏览器 E2E（用户）**：登录 / 游戏 / 排行榜大致测过未发现问题 |
+| D2.4 Railway 保留状态 | 2026-05-20 | 用户 | Railway production env 保持运行（不动即满足），作 14 天回滚目标。**E5 最早删除日期 = 2026-06-03** |
+| D2.5 ALLOWED_ORIGINS 清理 | 待定 | 用户 + Claude Code | Zeabur ALLOWED_ORIGINS 当前含 `*.vercel.app` 通配（B4 录入时为支持 Vercel preview branch alias 加的），生产 alias `client-inky-two.vercel.app` 正好被通配命中。**直接删通配会断生产 CORS**。待用户提供完整生产 origin list（含 `client-inky-two.vercel.app` + 任何自定义域名），明确加入 ALLOWED_ORIGINS 后再删通配 |
 | E1-E9 文档收尾 | | | |
 
 ---
@@ -264,3 +268,5 @@
 | 2026-05-18 | 补 `.nvmrc=20` 走 Phase 1 软冻结紧急例外 | Claude 建议 + 用户确认 | A3 信息收集发现 Node 版本无锁；Zeabur Nixpacks 默认拉最新 LTS（可能 22）会跟 CI Node 20 漂移 |
 | 2026-05-19 | 跳过 B7 自定义域名绑定，D1.1 vercel.json rewrite 直接使用 `wang-home-api.zeabur.app` | 用户决策 + Claude Code 建议 | 业务连续性优先，先把流程跑通；回滚靠 plan §回滚预案现有的 `vercel.json` revert 路径（3-5 分钟）即够；将来真要换平台/根域名时再补 B7 |
 | 2026-05-19 | C1 改走 curl 套件、C2/C3/C4 跳过并入 D1.4 | 用户决策 + Claude Code 建议 | plan §C1 字面是"本地改 vite.config.js dev proxy"，但本地 dev `http://localhost:5173` + Zeabur prod `cookie.secure=true` → 浏览器拒存 Secure cookie，会出现假性登录失败；配 vite HTTPS dev 又无 D1.4 验证之外的增量价值。curl 已覆盖 backend 链路（CORS/CSRF/Supabase 数据/Supabase Auth）；浏览器 cookie 行为留 D1.4 在 Vercel preview HTTPS 上验证更接近真实路径 |
+| 2026-05-20 | D2.1 弃用 PR #113，改用从 main 切分支 merge develop 的等价路径（PR #115） | 用户决策 + Claude Code 建议 | 走标准 develop → main release PR (PR #113) 撞两个 GitHub 行为：(1) develop ruleset `allowed_merge_methods: ["squash"]` 强制 squash，merge commit 多 parent 拓扑被摔掉（PR #114 实验已验证：squash 后 PR #113 仍 CONFLICTING）；(2) GITHUB_TOKEN 触发的 squash 产物**不触发 push event 的 workflow runs**（GitHub 安全设计防 workflow 递归），develop tip 上 `1f6eb76` check_runs 为空，PR #113 head 永远跑不了 5 required checks。**等价反向路径**：从 main 切 `claude/release-prep-zeabur` + `git merge origin/develop` 解 10 冲突取 develop 版本 + 删 main 残留的 `dependabot-auto-merge.yml`（PR #52 已重命名）→ PR base=main + head=user push → CI 正常触发 → 用户手动 squash merge `b78f0a9`。最终 main tip 工作树跟 origin/develop 完全等价（diff stat 为空）。PR #113 / #114 关闭存档 |
+| 2026-05-20 | Phase E5 删 Railway 时机 = 2026-06-03 | 用户决策 | D2.3 完成日 2026-05-20 + 14 天，按 plan §回滚预案"铁律"。Railway production env 保持运行 14 天，期间任何生产异常可 revert `b78f0a9` 回切 |
