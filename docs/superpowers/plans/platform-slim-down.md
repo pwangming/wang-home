@@ -1,7 +1,7 @@
 # 平台与 spec 精简治理 Vision
 
 > 创建：2026-05-22
-> 状态：方案已确认（2026-05-22），待派生执行 PR
+> 状态：审查后待修订；修订完成并确认后再派生执行 PR
 > 性质：母 plan，含部署精简（方案 A）+ docs/AGENTS.md 精简 + plans/audits 归档三条主线
 > 失效条件：所有派生 PR 合并 develop + Vercel 项目下线 + 旧 plan 归档完成
 
@@ -19,14 +19,14 @@
 - **部署**：前后端统一到 Zeabur 单平台单服务，删 Vercel
 - **文档**：13 份 docs → 4 份；AGENTS.md 252 → ≤140 行
 - **计划**：归档不再启动的重构 / phase / CI / spec-debt 类 plan
-- **CI/CD**：只保留 lint + test，单测试环境
+- **CI/CD**：保留 lint + test + client build，单测试环境
 
 ### 0.3 硬约束
 
-- Supabase（数据库 + Auth）不动
-- 现有功能行为不改（含 koa-session in-memory、内存限流、Origin 校验等）
+- Supabase 数据库 schema / RLS / Auth provider 不动；如 Zeabur 单域名切换需要，允许校准 Supabase Auth Site URL / Redirect URLs
+- 现有功能行为不改（含当前 `koa-session` 实现、内存限流、Origin 校验等）
 - platform-refactor-vision 中所有未启动子 plan 全部 defer / 归档
-- 不引入新平台 / 新框架 / 新依赖
+- 不引入新平台 / 新框架；Stage 1 仅允许新增 `koa-static` 作为静态资源服务依赖
 
 ---
 
@@ -65,39 +65,70 @@
 
 | 文件 | 处置 |
 |---|---|
-| spec-debt.md | 归档（冻结期工作台账，冻结取消） |
+| spec-debt.md | 先迁移未关闭条目到新的 active audit / risk register；确认无活动项后归档 |
 | system-design-audit.md | 归档（vision 输入快照，vision 归档同走） |
 
 ---
 
-## 2. 方案 A 部署精简（Stage 1）
+## 2. Stage 0：部署前事实校准
 
-### 2.1 核心动作
+> 目的：先修正审查发现的事实与外部配置风险，再派生 Stage 1 部署 PR。Stage 0 不改业务行为。
+
+### 2.1 必须确认
+
+1. 确认当前 `koa-session` 未配置外部 store，按依赖默认行为为 cookie-based session；本 plan 不改变 session 存储实现。
+2. 确认 Supabase Auth Site URL / Redirect URLs 是否覆盖 Zeabur 前端域名：
+   - `/reset-password`
+   - `/auth/callback?type=email_change`
+   - `/auth/callback?type=signup`
+3. 确认 Zeabur 单服务配置：
+   - Root Directory：repo root
+   - Build：安装 root workspace 依赖并构建 `client`
+   - Start：启动 `server`
+   - Port：使用 `process.env.PORT`
+
+### 2.2 Stage 0 输出
+
+- 派生 plan：`platform-slim-down-stage0-preflight.md`
+- 输出 auth/session 事实校准记录，明确引用 `SD-002` 或后续 auth-session audit。
+- 输出 Zeabur 单服务 build/start/root directory 决策。
+- 输出 Supabase Auth URL 配置核查结果；如需改 dashboard，按高风险流程单独确认。
+
+---
+
+## 3. 方案 A 部署精简（Stage 1）
+
+### 3.1 核心动作
 
 1. Koa 加 `koa-static` 服务 `client/dist`
 2. Koa 非 `/api/*` 路径回退 `index.html`（SPA history fallback）
-3. Zeabur 服务配置改单服务：构建命令同时跑 `vite build` + server 依赖安装；启动命令 `node server/...`；端口 `process.env.PORT`
+3. Zeabur 服务配置改单服务：Root Directory 改 repo root；构建命令安装 workspace 依赖并跑 `npm run build --workspace=client`；启动命令启动 `server`；端口 `process.env.PORT`
 4. 删 `client/vercel.json`
 5. `ALLOWED_ORIGINS` 收口：仅 Zeabur 域名 + `http://localhost:3000`
-6. `VITE_API_BASE` 概念删除
+6. `VITE_API_BASE` 概念删除；前端 API 默认固定走相对路径 `/api`
 7. Vercel 项目下线（依 D7 决策选立刻删 / 暂停观察后删）
 
-### 2.2 不动的内容
+### 3.2 不动的内容
 
-- `koa-session` in-memory store 保留
+- 当前 `koa-session` 实现保留，不在本 plan 内改 session 存储；已知事实冲突见 `SD-002` / auth-session audit
 - 内存限流器保留
 - CSRF Origin 校验中间件保留
 - Supabase Auth / RLS / 触发器保留
 - 现有 Koa router 结构保留
 
-### 2.3 验收
+### 3.3 验收
 
 - `develop` push 后 Zeabur 拉单服务部署成功
-- 同源四条核心流程走通：登录 / 提分 / 排行榜 / 限流命中
-- CI 仅 `lint` + `test-client` + `test-server` 三 job
+- 直接访问 `/game` 返回 SPA，不 404
+- 刷新 `/game`、`/reset-password`、`/auth/callback` 均正常 fallback 到 `index.html`
+- `/api/health`、错误 API 路径不会被 SPA fallback 吞掉
+- 静态资源 JS/CSS 正常加载，`Content-Type` 正确
+- 登录 / 注册 / 登出 / 修改用户名 / 修改密码 / 忘记密码邮件回流 smoke test 通过
+- 提分 / 排行榜 / 限流命中通过
+- CI 保留 `lint` + `test-client` + `test-server` + `client build`；部署稳定观察期结束后再决定是否删 build
 - 无 `vercel.json` / 无 Vercel preview URL 在文档引用
 
-### 2.4 回滚
+### 3.4 回滚
 
 - 恢复 `client/vercel.json` 提交
 - 在 Vercel 重建项目并指回 GitHub `develop`
@@ -106,9 +137,9 @@
 
 ---
 
-## 3. docs 4 份合并方案（Stage 2）
+## 4. docs 4 份合并方案（Stage 2）
 
-### 3.1 目标结构
+### 4.1 目标结构
 
 | 新文件 | 合并来源 | 预估行数 |
 |---|---|---|
@@ -117,7 +148,7 @@
 | `docs/ai-collaboration.md` | `ai-collaboration.md` + `ai-tooling.md`（**删模型分工章节**） | 160-200 |
 | `docs/security.md` | `security-boundaries.md` + AGENTS 抽出的安全细则 | 120-150 |
 
-### 3.2 `docs/architecture.md` 骨架
+### 4.2 `docs/architecture.md` 骨架
 
 ```
 1. 项目概览          端口 / 技术栈 / Supabase 启停
@@ -128,19 +159,19 @@
 6. 发布与回滚        Zeabur 单环境流程 + 回滚步骤
 ```
 
-### 3.3 `docs/workflow.md` 骨架
+### 4.3 `docs/workflow.md` 骨架
 
 ```
 1. 任务前 checklist  git status / 分支前缀 / 风险等级判定
 2. 分支与 PR         claude/<type>-<task> / Conventional Commits / auto-merge
-3. CI                lint + test 两项
+3. CI                lint + test + client build
 4. 测试策略          TDD 顺序 / 测试矩阵 / UI 实测要求
 5. 代码规范          文件 800 / 函数 50 / 嵌套 4 / import 顺序 / console 禁令
 6. 仓库清理          不可动文件清单、清理流程
 7. 完成与汇报模板    本地自检命令 / 汇报格式
 ```
 
-### 3.4 `docs/ai-collaboration.md` 骨架
+### 4.4 `docs/ai-collaboration.md` 骨架
 
 ```
 1. 分工边界          Claude / Codex 各负责什么 + 默认不做项
@@ -153,7 +184,7 @@
 
 > **删除**：原 `ai-collaboration.md` 的"模型分工策略（Opus / Sonnet / Minimax）"章节不进新文件
 
-### 3.5 `docs/security.md` 骨架
+### 4.5 `docs/security.md` 骨架
 
 ```
 1. 高风险操作清单      认证 / DB / 支付 / 密钥 / 生产数据
@@ -166,9 +197,9 @@
 
 ---
 
-## 4. AGENTS.md 精简（Stage 2 同步）
+## 5. AGENTS.md 精简（Stage 2 同步）
 
-### 4.1 保留章节（目标 ≤140 行）
+### 5.1 保留章节（目标 ≤140 行）
 
 ```
 0. 元规则
@@ -188,7 +219,7 @@
 14. 文档索引（4 份 + plans + audits）
 ```
 
-### 4.2 删除章节
+### 5.2 删除章节
 
 | 章节 | 处置 | 理由 |
 |---|---|---|
@@ -200,9 +231,9 @@
 
 ---
 
-## 5. plans / audits 归档（Stage 3）
+## 6. plans / audits 归档（Stage 3）
 
-### 5.1 归档清单（mv 到 `docs/archive/`，加 `2026-05-22-` 前缀）
+### 6.1 归档清单（mv 到 `docs/archive/`，加 `2026-05-22-` 前缀）
 
 ```
 docs/superpowers/plans/platform-refactor-vision.md
@@ -213,11 +244,11 @@ docs/superpowers/plans/phase-1-monorepo-migration.md
 docs/superpowers/plans/ci-deploy-gating-and-branch-alignment.md
 docs/superpowers/plans/railway-to-zeabur-migration.md
 docs/superpowers/plans/agents-doc-cleanup-remaining-tasks.md
-docs/audits/spec-debt.md
+docs/audits/spec-debt.md（需先迁移未关闭条目）
 docs/audits/system-design-audit.md
 ```
 
-### 5.2 README 重写
+### 6.2 README 重写
 
 `docs/superpowers/plans/README.md` 去掉以下声明：
 
@@ -227,15 +258,21 @@ docs/audits/system-design-audit.md
 
 保留：业务迭代 plan 索引 + 执行顺序 + 依赖矩阵 + 审查修订记录
 
-### 5.3 audits 目录
+### 6.3 audits 目录
 
 归档后保留空目录 + 占位 README（说明当前无活动审计快照）
 
+### 6.4 `spec-debt.md` 归档前置
+
+- `SD-002` 不得被直接归档丢失。
+- 先将 `SD-002` 迁移到 auth-session audit 或新的 active risk register。
+- 迁移后再归档 `spec-debt.md`；归档 PR 需在说明中列出迁移目标文件。
+
 ---
 
-## 6. 待用户决策项
+## 7. 待用户决策项
 
-下表决策在 Stage 4 前确认；Stage 1-3 可先按"暂留 / 暂不删"执行。
+下表决策在 Stage 4 前确认；Stage 0-3 可先按"暂留 / 暂不删"执行。
 
 | ID | 决策 | 当前倾向 | 选项 |
 |---|---|---|---|
@@ -243,22 +280,28 @@ docs/audits/system-design-audit.md
 | D2 | `codeql.yml` 工作流 | 待定 | 删 / 留 / weekly schedule |
 | D3 | `develop-pr-auto-merge.yml` | 留 | 留 / 删 |
 | D4 | 业务 plan 1.x-4 | 暂留 | 全归档 / 留 / 部分归档 |
-| D5 | `spec-debt.md` 整文件 | 归档 | 跟随 audits 归档 |
-| D6 | 未提交 SD-002 改动 | stash 保留 | stash / commit 旧分支 / 丢弃 |
+| D5 | `spec-debt.md` 整文件 | 先迁移未关闭条目后归档 | 迁移后归档 / 暂不归档 |
+| D6 | SD-002 处置 | 先迁移到 auth-session audit，再归档 spec-debt | 迁移 / 独立修正文档 / 暂不归档 |
 | D7 | Vercel 项目 | (b) 暂停后删 | (a) 立刻删；(b) 暂停 1-2 周后删 |
-| D8 | CI 范围 | 严格 lint+test | 严格 lint+test / 留 build |
+| D8 | CI 范围 | 保留 lint+test+client build | 保留 build / 观察期后再删 build |
 
 ---
 
-## 7. 实施分阶段
+## 8. 实施分阶段
 
-每个 Stage 独立 PR，Stage 顺序不可乱（Stage 1 改部署、Stage 2 改 spec、Stage 3 归档清理依赖 Stage 1/2 落地）。
+每个 Stage 独立 PR，Stage 顺序不可乱（Stage 0 事实校准、Stage 1 改部署、Stage 2 改 spec、Stage 3 归档清理依赖 Stage 1/2 落地）。
+
+### Stage 0：部署前事实校准
+
+- 派生 plan：`platform-slim-down-stage0-preflight.md`
+- PR 标题：`docs(plans): preflight auth/session and Zeabur single-service migration`
+- 验收见 §2.2
 
 ### Stage 1：部署精简
 
 - 派生 plan：`platform-slim-down-stage1-deploy.md`
 - PR 标题：`refactor(deploy): unify frontend+backend to Zeabur single service`
-- 验收见 §2.3，回滚见 §2.4
+- 验收见 §3.3，回滚见 §3.4
 
 ### Stage 2：AGENTS + docs 精简
 
@@ -276,7 +319,7 @@ docs/audits/system-design-audit.md
 - 派生 plan：`platform-slim-down-stage3-archive.md`
 - PR 标题：`docs(plans): archive refactor/phase/audit plans no longer active`
 - 验收：
-  - §5.1 全部 mv 完成
+  - §6.1 全部 mv 完成
   - README 重写完成
   - 全仓库无指向已归档文件的活引用（grep 验证）
 - 回滚：`git revert` 整 PR
@@ -288,17 +331,18 @@ docs/audits/system-design-audit.md
 
 ---
 
-## 8. 验收（Vision 整体）
+## 9. 验收（Vision 整体）
 
 - 平台从 3 个减到 2 个（Zeabur + Supabase）
 - Spec 总量从 ~2000 行减到 ~700-900 行（减 55-65%）
 - 单测试环境（develop → Zeabur）
+- CI 至少保留 lint + test + client build
 - 无指向已归档计划的活引用
 - 现有功能行为零变化（auth / 排行榜 / 限流 / CSRF / RLS）
 
 ---
 
-## 9. 风险与权衡
+## 10. 风险与权衡
 
 | 风险 | 影响 | 缓解 |
 |---|---|---|
@@ -307,11 +351,25 @@ docs/audits/system-design-audit.md
 | 业务 plan 暂留 | 后续启动需重新确认 | D4 决策时一并 review |
 | 回滚 Stage 1 重 | Vercel 项目重建需 30-60 分钟 | D7 选 "暂停后删"，1-2 周观察窗 |
 | Memory 中存量记录失效 | 自动 memory 可能仍引用 vision / phase | Stage 3 后批量清理 memory 记录 |
+| session 事实冲突被固化 | auth / token 风险被误判 | Stage 0 先完成 `SD-002` 迁移与 auth-session 事实校准 |
+| Supabase Auth 邮件回流未覆盖 Zeabur 域名 | 忘记密码 / 改邮箱 / 注册确认邮件失败 | Stage 0 核查 Site URL / Redirect URLs，必要时按高风险流程确认 dashboard 修改 |
+| Zeabur 单服务构建路径错误 | 部署成功率低或静态资源缺失 | Stage 0 先确认 Root Directory / Build / Start；Stage 1 保留 client build CI |
 
 ---
 
-## 10. 维护说明
+## 11. Codex 审查修订建议（交接 Claude Code）
 
-- 本 plan 派生独立 stage PR；每个 PR 合并后回填本 plan §7 执行记录表
+> 来源：Codex 2026-05-22 对本 plan 的审查。以下建议已体现在本文修订中，Claude Code 接手时应重点复核。
+
+1. 原方案同时写“不引入新依赖”和“加 `koa-static`”，存在冲突；建议允许 Stage 1 仅新增 `koa-static`，不要手写静态文件服务。
+2. 原方案把 `koa-session` 写成 in-memory，与当前代码事实冲突；应统一改为“当前 `koa-session` 实现保持不变”，并先处理 `SD-002`。
+3. 删 Vercel 后 Supabase Auth 邮件回流域名可能失效；Stage 0 必须核查 Site URL / Redirect URLs。
+4. Stage 1 验收必须覆盖 SPA fallback、静态资源 MIME、`/api` 不被 fallback 吞掉、邮件回流 smoke test。
+5. 部署精简期间不要删 client build CI；`vite build` 是核心路径，至少观察期内保留。
+6. `spec-debt.md` 不能直接归档；先迁移 `SD-002` 到 auth-session audit 或 active risk register。
+
+## 12. 维护说明
+
+- 本 plan 派生独立 stage PR；每个 PR 合并后回填本 plan §8 执行记录表
 - 全部 stage 完成后本 plan 归 `docs/archive/`
-- 派生子 plan 创建后在 §7 对应 stage 补链接
+- 派生子 plan 创建后在 §8 对应 stage 补链接
