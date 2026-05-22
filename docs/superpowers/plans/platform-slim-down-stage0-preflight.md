@@ -111,15 +111,35 @@
 
 ### 3.1 koa-session 现状
 
-| 项 | 实际值 | 备注 |
-|---|---|---|
-| `koa-session` store 配置 | _待填_ | |
-| Cookie name | _待填_ | |
-| Cookie 内容编码 | _待填_ | |
-| `ctx.session` 写入字段 | _待填_ | |
-| Cookie 大小（已登录） | _待填_ | |
+> 核查方式：纯代码阅读（`server/src/index.js` + `server/src/middleware/auth.js` + `server/src/routes/auth.js`）；未本地实测 cookie 大小（代码层结论已覆盖核查目的，精确大小不影响 Stage 1 决策）。
+> 核查日期：2026-05-22
 
-**结论**：_待填_（cookie-based 假设是否成立 / 是否与 ARCHITECTURE.md §2 描述冲突）
+| 项 | 实际值 | 来源 |
+|---|---|---|
+| `koa-session` store 配置 | **无 `store` 字段** → 默认 cookie-based session | `server/src/index.js:26-33` |
+| Cookie name | 值 cookie：`session`；签名 cookie：`session.sig` | `key: 'session'` + koa-session 默认行为 |
+| Cookie 内容编码 | base64-encoded JSON，**未加密**，HMAC 签名（key = `SESSION_SECRET`） | koa-session 默认 + `app.keys = [sessionSecret]` |
+| `ctx.session` 写入字段 | `supabaseAccessToken` / `supabaseRefreshToken` / `userId` / `maxAge` | `routes/auth.js:130-132 / 163-166 / 405-408`、`middleware/auth.js:25-26` |
+| Cookie 安全标志 | `httpOnly: true` / `sameSite: 'lax'` / `secure: production-only` | `server/src/index.js:28-30` |
+| Cookie 大小（预估） | ~2-3 KB（access_token ~1.2KB + refresh_token ~0.1KB + userId 36 + JSON 包装 + base64 33% 膨胀） | 代码层推断；未实测 |
+
+**结论**：
+
+1. **cookie-based session 假设完全成立**：koa-session 无外部 store，access_token + refresh_token + userId 全部存在浏览器 cookie 中。
+2. **`docs/ARCHITECTURE.md` §2 描述与实际行为严重冲突**：
+   - ARCHITECTURE.md §2 写 "Supabase access_token / refresh_token 只存于 Koa 服务端 session，不下发给浏览器；浏览器只持有服务端 session ID"
+   - 实际：浏览器持有的 `session` cookie 就是 token 本体（base64 编码 + HMAC 签名，**未加密**）
+   - `HttpOnly` 仅阻止 `document.cookie` 读取，不能防 XSS dump、浏览器扩展、服务器日志、CDN access log 等攻击面
+3. **SD-002 完全成立**：现有 spec-debt 台账 SD-002 描述准确。
+4. **对 Stage 2 重写 `docs/architecture.md` 的指引**：
+   - §2 必须按真实行为重写（cookie-based session、token 在 cookie 中、未加密只签名）
+   - 不能继续宣称 "token only on server / browser only has session id"
+   - 描述风险时不要写 "进程内存重启清空"（错），应写 "cookie 持久化时间由 maxAge 控制 / session-cookie 关浏览器即失效 / rememberMe 30 天"
+5. **对 Stage 1 部署精简的指引**：本 plan 不动 session 实现；Stage 1 部署单服务后 cookie 同源自然生效，行为不变。
+6. **是否升级为安全问题**：
+   - 本次精简范围内不动 session 存储实现（用户硬约束 "现有功能行为不改"）
+   - 但 ARCHITECTURE.md §2 描述错误本身就是 spec 失真，会误导后续 auth/payment 改动的安全判断
+   - **建议**：Stage 2 重写时同步降低风险表述（明确告知 token 在 cookie 中），并把 "session 存储迁移到外部 store / 加密 cookie" 留作 Vision 之外的独立后续 plan，不并入本精简
 
 ### 3.2 Supabase Auth URL 现状
 
@@ -143,6 +163,31 @@
 | Node version | _待填_ | `20`（跟 CI 对齐） |
 
 **Stage 1 改动清单**：_待填_
+
+### 3.4 顺手发现的 Stage 1 隐患
+
+> 来源：§3.1 代码核查时顺手发现，**不在 Stage 0 范围内修复**，登记到本节供 Stage 1 子 plan 派生时纳入改动清单。
+
+**问题**：`server/src/routes/auth.js` 把 Vercel 旧域名硬编码作 `ctx.headers.origin` 缺失时的 fallback：
+
+| 位置 | 代码 | 影响 |
+|---|---|---|
+| `routes/auth.js:204` | `redirectTo: \`${ctx.headers.origin || 'https://client-inky-two.vercel.app'}/reset-password\`` | 忘记密码邮件回流 |
+| `routes/auth.js:371` | `const redirectOrigin = ctx.headers.origin || 'https://client-inky-two.vercel.app'` | 改邮箱确认邮件回流 |
+
+**风险**：
+
+- 当请求 **缺失 `Origin` header** 时（服务端代理、curl 直调、少数浏览器场景），fallback 域名生效
+- Stage 1 删 Vercel 项目后，触发 fallback 的用户会被引导到"已下线"的 Vercel 站
+- 即使 Vercel 项目未删，邮件中的链接也会绕过 Zeabur 同源架构（CSRF Origin 校验语义被破坏）
+
+**Stage 1 处置（待用户在 Stage 1 子 plan 拍）**：
+
+- (a) **改为 Zeabur 域名 fallback** — 安全但仍有"硬编码域名"代码味
+- (b) **改为抛 400 错误** — 缺失 Origin 暴露而非兜底；最严格
+- (c) **改为从环境变量 `PUBLIC_SITE_URL` 读** — 配置驱动；推荐
+
+**结论**：登记为 Stage 1 子 plan **必含改动项**；不在 Stage 0 修。
 
 ## 4. 验收
 
