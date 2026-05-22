@@ -143,26 +143,118 @@
 
 ### 3.2 Supabase Auth URL 现状
 
-| 配置项 | 当前值 | Stage 1 后是否需改 |
-|---|---|---|
-| Site URL | _待填_ | _待填_ |
-| Redirect URLs | _待填_ | _待填_ |
+> 核查日期：2026-05-22（用户提供 Dashboard 截图）
 
-**Stage 1 后的 Zeabur 前端域名**：_待填_
+**Site URL**：`https://client-inky-two.vercel.app`（Vercel 旧域名）
 
-**需改清单**：_待填_（如需改，是否派生独立 PR）
+**Redirect URLs（7 条）**：
+
+| # | 当前值 | 类型 | Stage 1 后处置 |
+|---|---|---|---|
+| 1 | `http://127.0.0.1:3000` | 本地 dev | **保留** |
+| 2 | `https://client-inky-two.vercel.app/**` | Vercel prod | **删** |
+| 3 | `https://client-inky-two.vercel.app/reset-password` | Vercel prod | **删**（被 #2 覆盖；本来就冗余） |
+| 4 | `https://*.vercel.app/reset-password` | Vercel 通配 | **删**（过宽 + Vercel 下线后无意义） |
+| 5 | `https://*-wangwang4467-1105s-projects.vercel.app/reset-password` | Vercel preview | **删** |
+| 6 | `http://localhost:3000/reset-password` | 本地 dev | **保留**（虽然被 #1 + `/**` 写法可覆盖，但保留兼容） |
+| 7 | `https://*-wangwang4467-1105s-projects.vercel.app/**` | Vercel preview | **删** |
+
+**Stage 1 后的 Zeabur 前端域名**：_待用户拍_
+
+候选：
+- (a) Zeabur 默认子域名（如 `wang-home.zeabur.app`，由 Zeabur 控制台显示；Stage 1 部署完成时确认实际值）
+- (b) 自定义域名（用户绑定）
+
+**需改清单（Stage 1 子 plan 内容）**：
+
+1. **Site URL** 改为 Stage 1 落地的 Zeabur 前端域名（必改，否则 Supabase 邮件回流链接全坏）
+2. **删 5 条 Vercel 相关 Redirect URLs**（#2 / #3 / #4 / #5 / #7）
+3. **新增 1 条** Zeabur 域名 Redirect URL：`https://<zeabur-frontend-domain>/**`
+4. **保留 2 条** 本地 dev URL（#1 / #6）
+5. **可选清理**：#6 在添加 `http://localhost:3000/**` 后可改为通配，避免硬编码 `/reset-password` 路径
+6. **可选清理**：#1 在添加 `http://127.0.0.1:3000/**` 后可改为通配
+
+**派生 PR 计划**：
+
+- 这是改 Supabase Dashboard 的高风险操作（影响邮件回流），按 AGENTS.md 高风险流程独立 PR
+- PR 内容是文档变更（在 Stage 1 子 plan 的"操作清单"小节列出 dashboard 步骤）
+- 用户在 Dashboard 操作 + commit "ops note" + Stage 1 部署 PR 合并 = 顺序绑定
+- **关键约束**：Supabase Dashboard 改动**必须在** Stage 1 Vercel 项目暂停之**前**完成；否则有时间窗口邮件回流会失败
 
 ### 3.3 Zeabur 服务配置现状
 
-| 配置项 | 当前值 | Stage 1 目标值 |
-|---|---|---|
-| Root Directory | _待填_ | repo root |
-| Build command | _待填_ | `npm ci && npm run build --workspace=client` |
-| Start command | _待填_ | _待用户确认_ |
-| Port | _待填_ | `$PORT` |
-| Node version | _待填_ | `20`（跟 CI 对齐） |
+> 核查日期：2026-05-22（用户提供配置 + Dockerfile）
 
-**Stage 1 改动清单**：_待填_
+**部署模式**：Docker（自定义 Dockerfile），不是 Buildpack 自动检测
+
+**当前 Dockerfile**（用户提供）：
+
+```dockerfile
+FROM node:22-alpine
+LABEL "language"="nodejs"
+LABEL "framework"="koa"
+
+WORKDIR /src
+
+COPY server/package*.json ./
+RUN npm install
+
+COPY server/ .
+
+EXPOSE 4000
+
+CMD ["npm", "start"]
+```
+
+**配置项对比**：
+
+| 配置项 | 当前值 | Stage 1 目标值 | 是否改 |
+|---|---|---|---|
+| Root Directory | `/server` | repo root（`/`） | **改** |
+| Build context | repo root（由 Dockerfile `COPY server/...` 推断） | repo root | 不变 |
+| 装的依赖 | 只 `server/package.json` | root workspace + `client/` + `server/` | **改** |
+| Client 构建 | **无**（Vercel 单独构建 client） | 在 Docker 内 `npm run build --workspace=client` | **改** |
+| 静态资源服务 | **无**（Vercel 服务） | Koa + `koa-static` 服务 `client/dist` | **改**（Stage 1 代码改动） |
+| Start command | `CMD ["npm", "start"]`（cwd = `/src`，相当于 `server` 目录） | `CMD ["npm", "--workspace=server", "start"]`（cwd = `/app` = repo root） | **改** |
+| Port | `EXPOSE 4000`（硬编码） | `EXPOSE ${PORT:-4000}` 或保留 4000（Zeabur 注入 PORT 环境变量给 koa） | 微改 |
+| Node version | 22 | 22 | **不改**；建议 CI 升到 22 同步对齐 |
+
+**配置矛盾说明（已和用户对齐）**：
+
+Zeabur Root Directory 设为 `/server`，但 Dockerfile 里写 `COPY server/...`——按字面理解 build context = `/server` 时 `COPY server/...` 应该失败。用户确认当前能正常部署，推测 Zeabur Docker 模式下 Root Directory 仅用于服务识别，实际 build context 还是 repo root。Stage 1 改成 Root Directory = `/`（repo root）即可让配置与 Dockerfile 行为一致，消除隐式假设。
+
+**Stage 1 改动清单**：
+
+1. **Zeabur Dashboard**：
+   - Root Directory `/server` → `/`
+2. **Dockerfile 重写**（Stage 1 子 plan 落地）：
+   ```dockerfile
+   FROM node:22-alpine
+   WORKDIR /app
+
+   # 装 workspace 依赖
+   COPY package*.json ./
+   COPY client/package*.json ./client/
+   COPY server/package*.json ./server/
+   RUN npm ci
+
+   # 拷贝源码
+   COPY . .
+
+   # 构建前端
+   RUN npm run build --workspace=client
+
+   EXPOSE 4000
+
+   # 启动后端（Koa 同时服务前端静态资源 + /api）
+   CMD ["npm", "--workspace=server", "start"]
+   ```
+3. **CI workflow `NODE_VERSION`**：`20` → `22`（跟 Zeabur 对齐，避免本地构建过 / 远端构建炸的版本差）
+4. **server 端口**：保持 `process.env.PORT || 4000`（`server/src/index.js:81` 已是这样，无需改）
+5. **Stage 1 子 plan 须同时覆盖**：
+   - Koa 加 `koa-static` 服务 `client/dist`（详见母 plan §3.1.1）
+   - SPA history fallback（详见母 plan §3.1.2）
+   - `server/src/routes/auth.js:204` + `:371` Vercel 域名硬编码 fallback 移除（详见本 plan §3.4）
 
 ### 3.4 顺手发现的 Stage 1 隐患
 
