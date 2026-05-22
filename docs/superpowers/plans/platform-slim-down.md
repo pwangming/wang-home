@@ -272,18 +272,18 @@ docs/audits/system-design-audit.md
 
 ## 7. 待用户决策项
 
-下表决策在 Stage 4 前确认；Stage 0-3 可先按"暂留 / 暂不删"执行。
+下表决策已于 **2026-05-22** 全部确认；具体落地 Stage 见每行末列。
 
-| ID | 决策 | 当前倾向 | 选项 |
+| ID | 决策 | 已确认结果（2026-05-22） | 落地 Stage |
 |---|---|---|---|
-| D1 | `main` 分支保留 | (b) 留快照不部署 | (a) 删；(b) 留快照；(c) 维持双跟踪 |
-| D2 | `codeql.yml` 工作流 | 待定 | 删 / 留 / weekly schedule |
-| D3 | `develop-pr-auto-merge.yml` | 留 | 留 / 删 |
-| D4 | 业务 plan 1.x-4 | 暂留 | 全归档 / 留 / 部分归档 |
-| D5 | `spec-debt.md` 整文件 | 先迁移未关闭条目后归档 | 迁移后归档 / 暂不归档 |
-| D6 | SD-002 处置 | 先迁移到 auth-session audit，再归档 spec-debt | 迁移 / 独立修正文档 / 暂不归档 |
-| D7 | Vercel 项目 | (b) 暂停后删 | (a) 立刻删；(b) 暂停 1-2 周后删 |
-| D8 | CI 范围 | 保留 lint+test+client build | 保留 build / 观察期后再删 build |
+| D1 | `main` 分支保留 | 留快照不部署 | Stage 4 |
+| D2 | `codeql.yml` 工作流 | 改 weekly schedule | Stage 4 |
+| D3 | `develop-pr-auto-merge.yml` | 保留 | 不动作 |
+| D4 | 业务 plan 1.x-4 | 全保留 | 不动作 |
+| D5 | `spec-debt.md` 整文件 | Stage 2 重写 ARCHITECTURE 时一并修正 SD-002 描述事实，然后归档 | Stage 2 + Stage 3 |
+| D6 | SD-002 处置 | 跟随 D5：Stage 2 顺手修正描述，不另起 auth-session audit | Stage 2 |
+| D7 | Vercel 项目 | 暂停 1-2 周后删 | Stage 1 + 观察期 + Stage 4 |
+| D8 | CI 范围 | 保留 lint + test + client build | 已是现状 |
 
 ---
 
@@ -293,9 +293,9 @@ docs/audits/system-design-audit.md
 
 ### Stage 0：部署前事实校准
 
-- 派生 plan：`platform-slim-down-stage0-preflight.md`
+- 派生 plan：[`platform-slim-down-stage0-preflight.md`](./platform-slim-down-stage0-preflight.md) ✅ 已派生（2026-05-22）
 - PR 标题：`docs(plans): preflight auth/session and Zeabur single-service migration`
-- 验收见 §2.2
+- 验收见 §2.2 + 子 plan §4
 
 ### Stage 1：部署精简
 
