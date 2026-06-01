@@ -12,9 +12,9 @@
     "lint:fix": "eslint --fix \"src/**/*.js\" \"tests/**/*.js\""
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.103.3",
+    "@supabase/supabase-js": "^2.106.2",
     "dotenv": "^16.6.1",
-    "koa": "^3.2.0",
+    "koa": "^3.2.1",
     "koa-bodyparser": "^4.4.0",
     "koa-router": "^14.0.0",
     "koa-session": "^7.0.2"
